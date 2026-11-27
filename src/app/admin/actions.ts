@@ -79,7 +79,7 @@ import { quotePrice, type Frequency } from "@/lib/pricing";
 import { newReference, spawnNextOccurrence, ensureSeriesHorizon } from "@/lib/recurring";
 import { settleBookingWithSavedCard, createCardSetupLink } from "@/lib/cardOnFile";
 import { toMinutes, toHHMM, londonWallClock } from "@/lib/scheduling";
-import { smsCleanerAssigned, smsCleanerJobChanged } from "@/lib/sms";
+import { sendSms, smsCleanerAssigned, smsCleanerJobChanged } from "@/lib/sms";
 import { ALLOWED_TRANSITIONS as ALLOWED } from "@/lib/statusFlow";
 
 /** The people on a job: the cleaner, and on a deep clean the second one. */
@@ -290,6 +290,16 @@ export async function toggleCleanerSms(formData: FormData) {
   }
   revalidatePath("/admin/cleaners");
   redirect("/admin/cleaners");
+}
+
+/** "Send a test text" on the texts panel: proves Twilio works, to any UK mobile typed in. */
+export async function sendTestSms(formData: FormData) {
+  const to = String(formData.get("to") ?? "").trim();
+  const back = String(formData.get("back") ?? "") === "/admin/cleaners" ? "/admin/cleaners" : "/admin/customers";
+  const r = await sendSms(to, "SAAFI: test text from your booking system. If you can read this, texts are working.").catch(
+    (e) => ({ ok: false, reason: String(e) })
+  );
+  redirect(`${back}?smstest=${r.ok ? "ok" : encodeURIComponent(r.reason ?? "failed")}`);
 }
 
 /** The master switch: no text goes to anyone while this is off. */

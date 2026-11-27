@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invoiced?: string; sms?: string }>;
+  searchParams: Promise<{ invoiced?: string; sms?: string; smstest?: string }>;
 }) {
   const [customers, q] = await Promise.all([listCustomers(), searchParams]);
 
@@ -20,7 +20,7 @@ export default async function CustomersPage({
         or a reminder, and won&apos;t charge a saved card. The payment buttons on a booking still work if
         you choose to use them.
       </p>
-      <SmsMasterPanel back="/admin/customers" />
+      <SmsMasterPanel back="/admin/customers" testResult={q.smstest} />
       {q.sms === "fail" && (
         <p className="mb-4 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
           That text switch didn&apos;t save. If it keeps happening, the 2026-11-27 database update hasn&apos;t been run yet.

@@ -1,4 +1,4 @@
-import { toggleCleanerSms, toggleCustomerSms, toggleSmsMaster } from "@/app/admin/actions";
+import { sendTestSms, toggleCleanerSms, toggleCustomerSms, toggleSmsMaster } from "@/app/admin/actions";
 import { smsConfigured } from "@/lib/sms";
 import { getSmsEnabled } from "@/lib/supabaseAdmin";
 
@@ -7,7 +7,14 @@ import { getSmsEnabled } from "@/lib/supabaseAdmin";
  * Customers and Cleaners pages; each row gets its own switch. Texts cost money
  * per message, so the panel always says plainly whether anything is going out.
  */
-export async function SmsMasterPanel({ back }: { back: "/admin/customers" | "/admin/cleaners" }) {
+export async function SmsMasterPanel({
+  back,
+  testResult,
+}: {
+  back: "/admin/customers" | "/admin/cleaners";
+  /** ?smstest= from the last test send: "ok" or the reason it failed. */
+  testResult?: string;
+}) {
   const configured = smsConfigured();
   const on = configured && (await getSmsEnabled());
 
@@ -38,6 +45,27 @@ export async function SmsMasterPanel({ back }: { back: "/admin/customers" | "/ad
           >
             {on ? "Turn all texts off" : "Turn texts on"}
           </button>
+        </form>
+      )}
+      {configured && (
+        <form action={sendTestSms} className="flex basis-full flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+          <input type="hidden" name="back" value={back} />
+          <label htmlFor="sms-test-to" className="text-slate-600">
+            Send a test text to
+          </label>
+          <input
+            id="sms-test-to"
+            name="to"
+            type="tel"
+            required
+            placeholder="07…"
+            className="w-40 border border-slate-300 px-2 py-1.5 text-sm"
+          />
+          <button className="bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800">Send test</button>
+          {testResult === "ok" && <span className="font-medium text-emerald-700">Sent. It should arrive within a minute.</span>}
+          {testResult && testResult !== "ok" && (
+            <span className="font-medium text-rose-700">Didn&apos;t send: {testResult}</span>
+          )}
         </form>
       )}
     </div>

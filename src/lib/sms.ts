@@ -74,8 +74,15 @@ export async function sendSms(to: string, body: string): Promise<{ ok: boolean; 
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
-      console.error(`[sms] to ${e164} rejected:`, res.status, (await res.text()).slice(0, 200));
-      return { ok: false, reason: `provider returned ${res.status}` };
+      const text = await res.text();
+      console.error(`[sms] to ${e164} rejected:`, res.status, text.slice(0, 200));
+      // Twilio's own sentence ("unverified number", "invalid From") is what
+      // tells the office what to fix, so pass it through.
+      let detail = "";
+      try {
+        detail = String((JSON.parse(text) as { message?: string }).message ?? "");
+      } catch {}
+      return { ok: false, reason: `Twilio ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}` };
     }
     return { ok: true };
   } catch (e) {

@@ -29,9 +29,9 @@ export const dynamic = "force-dynamic";
 export default async function CleanersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; smstest?: string }>;
 }) {
-  const [cleaners, { error }, pendingTimeOff] = await Promise.all([
+  const [cleaners, { error, smstest }, pendingTimeOff] = await Promise.all([
     listCleaners(),
     searchParams,
     // Pre-migration the table doesn't exist — the block simply hides.
@@ -53,7 +53,7 @@ export default async function CleanersPage({
         offered, so keep them right.
       </p>
 
-      <SmsMasterPanel back="/admin/cleaners" />
+      <SmsMasterPanel back="/admin/cleaners" testResult={smstest} />
 
       {error && (
         <p className="mb-4 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>
