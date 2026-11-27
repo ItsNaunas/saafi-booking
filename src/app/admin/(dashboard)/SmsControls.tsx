@@ -78,17 +78,21 @@ export function SmsSwitch({
   id,
   name,
   smsOk,
+  back,
 }: {
   kind: "customer" | "cleaner";
   id: string;
   name: string;
   smsOk: boolean | null | undefined;
+  /** Where to land after saving (customer page); defaults to the list. */
+  back?: string;
 }) {
   const on = smsOk !== false;
   return (
     <form action={kind === "customer" ? toggleCustomerSms : toggleCleanerSms}>
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="sms_ok" value={on ? "false" : "true"} />
+      {back && <input type="hidden" name="back" value={back} />}
       <button
         role="switch"
         aria-checked={on}

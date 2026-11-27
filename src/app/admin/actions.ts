@@ -7,6 +7,8 @@ import { SESSION_COOKIE } from "@/lib/session";
 import {
   setCustomerInvoiced,
   setCustomerSmsOk,
+  updateCustomerDetails,
+  syncCustomerToBookings,
   setCleanerSmsOk,
   setSmsEnabled,
   updateBookingStatus,
@@ -262,6 +264,65 @@ export async function addCleaner(formData: FormData) {
  * chases or card charges. Checked live, so it also stops the chase on bookings
  * already out. Manual buttons on the booking page still work.
  */
+/** Where a customer switch returns to: the list, or that customer's own page. */
+function customerBack(formData: FormData): string {
+  const back = String(formData.get("back") ?? "");
+  return /^\/admin\/customers\/[0-9a-f-]{36}$/.test(back) ? back : "/admin/customers";
+}
+
+/**
+ * Customer page: edit name, phone, email, address. Optionally copies the new
+ * details onto their upcoming bookings, which is where texts and emails
+ * actually read them from.
+ */
+export async function saveCustomerDetails(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const get = (k: string) => String(formData.get(k) ?? "").trim();
+  const page = `/admin/customers/${id}`;
+  const fail = (m: string) => redirect(`${page}?error=${encodeURIComponent(m)}`);
+  if (!/^[0-9a-f-]{36}$/.test(id)) redirect("/admin/customers");
+
+  const before = await getCustomer(id);
+  if (!before) redirect("/admin/customers");
+
+  const name = get("name");
+  const phone = get("phone");
+  const typedEmail = get("email").toLowerCase();
+  // Phone-only customers carry a placeholder email; left blank, it stays.
+  const email = typedEmail || before!.email;
+  if (name.length < 2) fail("Add a name.");
+  if (phone.replace(/\D/g, "").length < 7) fail("That phone number looks too short.");
+  if (typedEmail && !/^\S+@\S+\.\S+$/.test(typedEmail)) fail("That email doesn't look right.");
+
+  const details = {
+    name,
+    phone,
+    email,
+    address_line: get("address_line") || null,
+    postcode: get("postcode").toUpperCase().replace(/\s+/g, "") || null,
+  };
+  try {
+    await updateCustomerDetails(id, details);
+  } catch (e) {
+    if (String(e).includes("email-taken")) fail("Another customer already uses that email. Merging customers isn't built yet.");
+    console.error("[admin] customer save failed:", e);
+    fail("That didn't save. Try again.");
+  }
+  let moved = 0;
+  try {
+    moved = await syncCustomerToBookings(id, details, {
+      upcoming: formData.get("sync_upcoming") === "on",
+      emailChanged: email !== before!.email,
+    });
+  } catch (e) {
+    console.error("[admin] customer booking sync failed:", e);
+    fail("The customer saved, but their upcoming bookings didn't update. Edit them on each booking.");
+  }
+  revalidatePath("/admin/customers");
+  revalidatePath(page);
+  redirect(`${page}?saved=${moved}`);
+}
+
 /** Customers page: this customer gets texts (reminder, running late, review ask) or not. */
 export async function toggleCustomerSms(formData: FormData) {
   const id = String(formData.get("id") ?? "");
@@ -271,10 +332,10 @@ export async function toggleCustomerSms(formData: FormData) {
     await setCustomerSmsOk(id, on);
   } catch (e) {
     console.error("[admin] customer sms switch failed:", e);
-    redirect("/admin/customers?sms=fail");
+    redirect(`${customerBack(formData)}?sms=fail`);
   }
   revalidatePath("/admin/customers");
-  redirect("/admin/customers");
+  redirect(customerBack(formData));
 }
 
 /** Cleaners page: this cleaner gets job texts or not. */
@@ -326,10 +387,10 @@ export async function toggleCustomerInvoiced(formData: FormData) {
     await setCustomerInvoiced(id, invoiced);
   } catch (e) {
     console.error("[admin] invoiced switch failed:", e);
-    redirect("/admin/customers?invoiced=fail");
+    redirect(`${customerBack(formData)}?invoiced=fail`);
   }
   revalidatePath("/admin/customers");
-  redirect("/admin/customers");
+  redirect(customerBack(formData));
 }
 
 export async function toggleCleaner(formData: FormData) {

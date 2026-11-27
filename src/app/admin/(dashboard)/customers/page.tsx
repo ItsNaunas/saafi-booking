@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listCustomers } from "@/lib/supabaseAdmin";
 import { toggleCustomerInvoiced } from "@/app/admin/actions";
 import { SmsMasterPanel, SmsSwitch } from "../SmsControls";
@@ -15,12 +16,13 @@ export default async function CustomersPage({
     <div>
       <h1 className="mb-4 text-2xl font-bold text-slate-900">Customers</h1>
       <p className="mb-4 max-w-2xl text-sm text-slate-500">
-        <span className="font-semibold text-slate-700">Invoiced</span> customers pay you directly, like the
+        <span className="font-semibold text-slate-700">Invoiced</span>{" "}customers pay you directly, like the
         Airbnb hosts. The site won&apos;t ask them to pay when they book, won&apos;t email a payment link
         or a reminder, and won&apos;t charge a saved card. The payment buttons on a booking still work if
         you choose to use them.
       </p>
       <SmsMasterPanel back="/admin/customers" testResult={q.smstest} />
+      <p className="mb-3 text-sm text-slate-500">Click a name to edit their details or see their bookings.</p>
       {q.sms === "fail" && (
         <p className="mb-4 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
           That text switch didn&apos;t save. If it keeps happening, the 2026-11-27 database update hasn&apos;t been run yet.
@@ -50,7 +52,11 @@ export default async function CustomersPage({
             <tbody>
               {customers.map((c) => (
                 <tr key={c.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">{c.name}</td>
+                  <td className="px-4 py-3 font-medium text-slate-900">
+                    <Link href={`/admin/customers/${c.id}`} className="text-brand-700 hover:underline">
+                      {c.name}
+                    </Link>
+                  </td>
                   <td className="px-4 py-3 text-slate-600">
                     <a href={`tel:${c.phone}`} className="text-brand-700 hover:underline">{c.phone}</a>
                     <span className="mx-1 text-slate-300">·</span>

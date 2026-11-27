@@ -1501,3 +1501,77 @@ export async function setCleanerSmsOk(id: string, smsOk: boolean): Promise<void>
     body: JSON.stringify({ sms_ok: smsOk }),
   });
 }
+
+/* ------------------------------------------------------------------ *
+ *  Customer page (2026-11-27): view and edit one customer.
+ * ------------------------------------------------------------------ */
+
+export type CustomerBooking = Pick<
+  BookingRow,
+  "id" | "reference" | "preferred_date" | "start_time" | "status" | "quoted_price" | "customer_phone" | "frequency"
+> & { final_price: number | null };
+
+export async function listBookingsForCustomer(id: string): Promise<CustomerBooking[]> {
+  return rest<CustomerBooking[]>(
+    `bookings?customer_id=eq.${encodeURIComponent(id)}` +
+      "&select=id,reference,preferred_date,start_time,status,quoted_price,final_price,customer_phone,frequency" +
+      "&order=preferred_date.desc"
+  );
+}
+
+export type CustomerDetails = {
+  name: string;
+  email: string;
+  phone: string;
+  address_line: string | null;
+  postcode: string | null;
+};
+
+/** Throws "email-taken" when another customer already has that email. */
+export async function updateCustomerDetails(id: string, d: CustomerDetails): Promise<void> {
+  try {
+    await rest(`customers?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(d) });
+  } catch (e) {
+    if (/23505|duplicate key|409/.test(String(e))) throw new Error("email-taken");
+    throw e;
+  }
+}
+
+/**
+ * Bookings carry their own copy of the contact details (texts and emails read
+ * them from the booking). `upcoming` copies the new details onto bookings
+ * still to happen; the email is always copied onto every booking, because
+ * per-customer settings are looked up by it and a stale one splits the person.
+ */
+export async function syncCustomerToBookings(
+  id: string,
+  d: CustomerDetails,
+  opts: { upcoming: boolean; emailChanged: boolean }
+): Promise<number> {
+  let touched = 0;
+  if (opts.emailChanged) {
+    await rest(`bookings?customer_id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ customer_email: d.email }),
+    });
+  }
+  if (opts.upcoming) {
+    const today = new Date().toISOString().slice(0, 10);
+    const rows = await rest<{ id: string }[]>(
+      `bookings?customer_id=eq.${encodeURIComponent(id)}&preferred_date=gte.${today}&status=in.(requested,confirmed)&select=id`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          customer_name: d.name,
+          customer_phone: d.phone,
+          customer_email: d.email,
+          ...(d.address_line ? { address_line: d.address_line } : {}),
+          ...(d.postcode ? { postcode: d.postcode } : {}),
+        }),
+      }
+    );
+    touched = rows?.length ?? 0;
+  }
+  return touched;
+}
