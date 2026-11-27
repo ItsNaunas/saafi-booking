@@ -1,0 +1,79 @@
+import { toggleCleanerSms, toggleCustomerSms, toggleSmsMaster } from "@/app/admin/actions";
+import { smsConfigured } from "@/lib/sms";
+import { getSmsEnabled } from "@/lib/supabaseAdmin";
+
+/**
+ * Text message controls (2026-11-27). The master switch sits at the top of the
+ * Customers and Cleaners pages; each row gets its own switch. Texts cost money
+ * per message, so the panel always says plainly whether anything is going out.
+ */
+export async function SmsMasterPanel({ back }: { back: "/admin/customers" | "/admin/cleaners" }) {
+  const configured = smsConfigured();
+  const on = configured && (await getSmsEnabled());
+
+  return (
+    <div
+      className={`mb-5 flex flex-wrap items-center gap-3 p-4 text-sm ring-1 ${
+        on ? "bg-emerald-50 ring-emerald-200" : "bg-slate-50 ring-slate-200"
+      }`}
+    >
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="font-semibold text-slate-900">Text messages: {on ? "ON" : "OFF"}</p>
+        <p className="mt-0.5 text-slate-600">
+          {!configured
+            ? "Texting isn't connected yet. Once it is, you can switch it on here."
+            : on
+              ? "Customers get a reminder the day before, a running-late text and a review ask. Cleaners get new jobs, changes and their day sheet. Turn anyone off below. Each text costs a few pence."
+              : "No texts are being sent to anyone. Switch on to start; you can still turn individual people off below."}
+        </p>
+      </div>
+      {configured && (
+        <form action={toggleSmsMaster}>
+          <input type="hidden" name="enabled" value={on ? "false" : "true"} />
+          <input type="hidden" name="back" value={back} />
+          <button
+            className={`min-h-11 px-4 py-2 text-sm font-semibold ${
+              on ? "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100" : "bg-emerald-600 text-white hover:bg-emerald-700"
+            }`}
+          >
+            {on ? "Turn all texts off" : "Turn texts on"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** One person's switch. `kind` picks which table it writes to. */
+export function SmsSwitch({
+  kind,
+  id,
+  name,
+  smsOk,
+}: {
+  kind: "customer" | "cleaner";
+  id: string;
+  name: string;
+  smsOk: boolean | null | undefined;
+}) {
+  const on = smsOk !== false;
+  return (
+    <form action={kind === "customer" ? toggleCustomerSms : toggleCleanerSms}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="sms_ok" value={on ? "false" : "true"} />
+      <button
+        role="switch"
+        aria-checked={on}
+        aria-label={`Texts: ${on ? "on" : "off"} for ${name}`}
+        className="flex min-h-11 items-center gap-2 text-xs font-semibold"
+      >
+        <span className={`relative inline-block h-5 w-9 rounded-full transition ${on ? "bg-emerald-500" : "bg-slate-300"}`}>
+          <span
+            className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-0.5"}`}
+          />
+        </span>
+        <span className={on ? "text-emerald-800" : "text-slate-500"}>{on ? "Texts on" : "No texts"}</span>
+      </button>
+    </form>
+  );
+}

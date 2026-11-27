@@ -1,12 +1,13 @@
 import { listCustomers } from "@/lib/supabaseAdmin";
 import { toggleCustomerInvoiced } from "@/app/admin/actions";
+import { SmsMasterPanel, SmsSwitch } from "../SmsControls";
 
 export const dynamic = "force-dynamic";
 
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invoiced?: string }>;
+  searchParams: Promise<{ invoiced?: string; sms?: string }>;
 }) {
   const [customers, q] = await Promise.all([listCustomers(), searchParams]);
 
@@ -19,6 +20,12 @@ export default async function CustomersPage({
         or a reminder, and won&apos;t charge a saved card. The payment buttons on a booking still work if
         you choose to use them.
       </p>
+      <SmsMasterPanel back="/admin/customers" />
+      {q.sms === "fail" && (
+        <p className="mb-4 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
+          That text switch didn&apos;t save. If it keeps happening, the 2026-11-27 database update hasn&apos;t been run yet.
+        </p>
+      )}
       {q.invoiced === "fail" && (
         <p className="mb-4 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
           That didn&apos;t save. If it keeps happening, the 2026-11-12 database update hasn&apos;t been run yet.
@@ -35,6 +42,7 @@ export default async function CustomersPage({
                 <th className="px-4 py-3">Contact</th>
                 <th className="px-4 py-3">Address</th>
                 <th className="px-4 py-3">Payment</th>
+                <th className="px-4 py-3">Texts</th>
                 <th className="px-4 py-3 text-right">Bookings</th>
                 <th className="px-4 py-3 text-right">Since</th>
               </tr>
@@ -77,6 +85,9 @@ export default async function CustomersPage({
                         </span>
                       </button>
                     </form>
+                  </td>
+                  <td className="px-4 py-3">
+                    <SmsSwitch kind="customer" id={c.id} name={c.name} smsOk={c.sms_ok} />
                   </td>
                   <td className="px-4 py-3 text-right font-semibold text-slate-800">
                     {c.bookings?.[0]?.count ?? 0}

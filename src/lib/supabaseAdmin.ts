@@ -111,6 +111,8 @@ export type CleanerRow = {
   works_days: number[];
   works_from: string;
   works_to: string;
+  /** Gets texts (2026-11-27 migration; missing = yes). */
+  sms_ok?: boolean | null;
 };
 
 export type CustomerRow = {
@@ -121,6 +123,8 @@ export type CustomerRow = {
   address_line: string | null;
   postcode: string | null;
   created_at: string;
+  /** Gets texts (2026-11-27 migration; missing = yes). */
+  sms_ok?: boolean | null;
   // Card on file (2026-08-25 migration). Handles only — Stripe holds the card,
   // so there is nothing here worth stealing.
   stripe_customer_id: string | null;
@@ -1437,4 +1441,63 @@ export async function listKnownCustomers(): Promise<KnownCustomer[]> {
     });
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Text message switches (2026-11-27 migration). Every read fails
+ *  closed for the master switch and open for the per-person ones, so
+ *  an un-run migration means "no texts", never "texts to everyone".
+ * ------------------------------------------------------------------ */
+
+export async function getSmsEnabled(): Promise<boolean> {
+  try {
+    const rows = await rest<{ enabled: boolean }[]>("app_settings?key=eq.sms_enabled&select=enabled");
+    return rows[0]?.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function setSmsEnabled(enabled: boolean): Promise<void> {
+  await rest("app_settings?on_conflict=key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ key: "sms_enabled", enabled, updated_at: new Date().toISOString() }),
+  });
+}
+
+export async function customerSmsOk(email: string): Promise<boolean> {
+  try {
+    const rows = await rest<{ sms_ok: boolean | null }[]>(
+      `customers?email=eq.${encodeURIComponent(email.toLowerCase())}&select=sms_ok`
+    );
+    return rows[0]?.sms_ok !== false;
+  } catch {
+    return true;
+  }
+}
+
+export async function cleanerSmsOk(token: string): Promise<boolean> {
+  try {
+    const rows = await rest<{ sms_ok: boolean | null }[]>(
+      `cleaners?token=eq.${encodeURIComponent(token)}&select=sms_ok`
+    );
+    return rows[0]?.sms_ok !== false;
+  } catch {
+    return true;
+  }
+}
+
+export async function setCustomerSmsOk(id: string, smsOk: boolean): Promise<void> {
+  await rest(`customers?id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ sms_ok: smsOk }),
+  });
+}
+
+export async function setCleanerSmsOk(id: string, smsOk: boolean): Promise<void> {
+  await rest(`cleaners?id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ sms_ok: smsOk }),
+  });
 }

@@ -6,6 +6,9 @@ import { cookies } from "next/headers";
 import { SESSION_COOKIE } from "@/lib/session";
 import {
   setCustomerInvoiced,
+  setCustomerSmsOk,
+  setCleanerSmsOk,
+  setSmsEnabled,
   updateBookingStatus,
   updateBooking,
   insertBooking,
@@ -259,6 +262,52 @@ export async function addCleaner(formData: FormData) {
  * chases or card charges. Checked live, so it also stops the chase on bookings
  * already out. Manual buttons on the booking page still work.
  */
+/** Customers page: this customer gets texts (reminder, running late, review ask) or not. */
+export async function toggleCustomerSms(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const on = String(formData.get("sms_ok") ?? "") === "true";
+  if (!id) return;
+  try {
+    await setCustomerSmsOk(id, on);
+  } catch (e) {
+    console.error("[admin] customer sms switch failed:", e);
+    redirect("/admin/customers?sms=fail");
+  }
+  revalidatePath("/admin/customers");
+  redirect("/admin/customers");
+}
+
+/** Cleaners page: this cleaner gets job texts or not. */
+export async function toggleCleanerSms(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const on = String(formData.get("sms_ok") ?? "") === "true";
+  if (!id) return;
+  try {
+    await setCleanerSmsOk(id, on);
+  } catch (e) {
+    console.error("[admin] cleaner sms switch failed:", e);
+    redirect(`/admin/cleaners?error=${encodeURIComponent("That text switch didn't save. If it keeps happening, the 2026-11-27 database update hasn't been run yet.")}`);
+  }
+  revalidatePath("/admin/cleaners");
+  redirect("/admin/cleaners");
+}
+
+/** The master switch: no text goes to anyone while this is off. */
+export async function toggleSmsMaster(formData: FormData) {
+  const on = String(formData.get("enabled") ?? "") === "true";
+  const back = String(formData.get("back") ?? "/admin/customers");
+  const to = back === "/admin/cleaners" ? "/admin/cleaners" : "/admin/customers";
+  try {
+    await setSmsEnabled(on);
+  } catch (e) {
+    console.error("[admin] sms master switch failed:", e);
+    redirect(`${to}?${to === "/admin/cleaners" ? `error=${encodeURIComponent("That text switch didn't save. If it keeps happening, the 2026-11-27 database update hasn't been run yet.")}` : "sms=fail"}`);
+  }
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/cleaners");
+  redirect(to);
+}
+
 export async function toggleCustomerInvoiced(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const invoiced = String(formData.get("invoiced") ?? "") === "true";

@@ -20,7 +20,7 @@
 import { secret } from "./env";
 import { contact, site } from "./business";
 import { formatTime } from "./scheduling";
-import type { BookingRow } from "./supabaseAdmin";
+import { cleanerSmsOk, customerSmsOk, getSmsEnabled, type BookingRow } from "./supabaseAdmin";
 
 type Cleaner = { name: string; phone: string; token: string };
 
@@ -84,12 +84,27 @@ export async function sendSms(to: string, body: string): Promise<{ ok: boolean; 
   }
 }
 
+/**
+ * Who may be texted (2026-11-27): Twilio set up, the admin master switch on,
+ * and the person's own switch not turned off. Every send goes through one of
+ * these, so a cost SAAFI didn't choose can't happen.
+ */
+async function cleanerMayText(c: Cleaner): Promise<boolean> {
+  if (!smsConfigured() || !(await getSmsEnabled())) return false;
+  return cleanerSmsOk(c.token);
+}
+
+async function customerMayText(b: BookingRow): Promise<boolean> {
+  if (!smsConfigured() || !(await getSmsEnabled())) return false;
+  return customerSmsOk(b.customer_email);
+}
+
 /* ------------------------------------------------------------------ *
  *  Cleaner texts — the same moments as the cleaner emails, one line each.
  * ------------------------------------------------------------------ */
 
 export async function smsCleanerAssigned(cleaner: Cleaner, b: BookingRow): Promise<void> {
-  if (!smsConfigured()) return;
+  if (!(await cleanerMayText(cleaner))) return;
   await sendSms(
     cleaner.phone,
     `SAAFI: new job ${when(b)}, ${b.postcode}, ${b.hours}h. Tap to see it and press Got it: ${base()}/c/${cleaner.token}`
@@ -101,7 +116,7 @@ export async function smsCleanerJobChanged(
   b: BookingRow,
   kind: "moved" | "cancelled" | "reassigned"
 ): Promise<void> {
-  if (!smsConfigured()) return;
+  if (!(await cleanerMayText(cleaner))) return;
   const line = {
     moved: `SAAFI: your job at ${b.postcode} has MOVED to ${when(b)}.`,
     cancelled: `SAAFI: your job ${when(b)} at ${b.postcode} is CANCELLED — don't travel.`,
@@ -111,7 +126,7 @@ export async function smsCleanerJobChanged(
 }
 
 export async function smsCleanerDaySheet(cleaner: Cleaner, jobs: BookingRow[]): Promise<void> {
-  if (!smsConfigured() || jobs.length === 0) return;
+  if (jobs.length === 0 || !(await cleanerMayText(cleaner))) return;
   const lines = jobs.map((j) => `${j.start_time ? formatTime(j.start_time) : "TBC"} ${j.postcode}`).join(", ");
   await sendSms(
     cleaner.phone,
@@ -121,7 +136,7 @@ export async function smsCleanerDaySheet(cleaner: Cleaner, jobs: BookingRow[]): 
 
 /** The day-before chase for a job nobody has tapped "Got it" on. */
 export async function smsCleanerNudge(cleaner: Cleaner, b: BookingRow): Promise<void> {
-  if (!smsConfigured()) return;
+  if (!(await cleanerMayText(cleaner))) return;
   await sendSms(
     cleaner.phone,
     `SAAFI: reminder — you're on ${when(b)} at ${b.postcode} tomorrow and haven't confirmed you've seen it. Please press Got it: ${base()}/c/${cleaner.token}`
@@ -133,7 +148,7 @@ export async function smsCleanerNudge(cleaner: Cleaner, b: BookingRow): Promise<
  * ------------------------------------------------------------------ */
 
 export async function smsCustomerReminder(b: BookingRow): Promise<void> {
-  if (!smsConfigured()) return;
+  if (!(await customerMayText(b))) return;
   await sendSms(
     b.customer_phone,
     `SAAFI Cleaning: we're coming tomorrow, ${when(b)}. Please make sure we can get in as agreed. Need to change it? Ring ${contact.phoneDisplay}.`
@@ -141,7 +156,7 @@ export async function smsCustomerReminder(b: BookingRow): Promise<void> {
 }
 
 export async function smsCustomerReviewRequest(b: BookingRow, reviewUrl: string): Promise<void> {
-  if (!smsConfigured()) return;
+  if (!(await customerMayText(b))) return;
   await sendSms(
     b.customer_phone,
     `SAAFI Cleaning: thanks for having us yesterday! If you've a minute, a quick Google review really helps a small local business: ${reviewUrl}`
@@ -149,7 +164,7 @@ export async function smsCustomerReviewRequest(b: BookingRow, reviewUrl: string)
 }
 
 export async function smsCustomerRunningLate(b: BookingRow, cleanerName: string, minutes: number): Promise<void> {
-  if (!smsConfigured()) return;
+  if (!(await customerMayText(b))) return;
   await sendSms(
     b.customer_phone,
     `SAAFI Cleaning: ${first(cleanerName)} is on the way but running about ${minutes} minutes behind — sorry! No need to do anything.`

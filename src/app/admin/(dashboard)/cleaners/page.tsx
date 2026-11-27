@@ -11,6 +11,7 @@ import {
 import { smsConfigured } from "@/lib/sms";
 import PendingButton from "@/components/PendingButton";
 import CopyLink from "./CopyLink";
+import { SmsMasterPanel, SmsSwitch } from "../SmsControls";
 
 /** 0=Sunday..6=Saturday, matching JS getUTCDay() and the works_days column. */
 const DAYS = [
@@ -51,6 +52,8 @@ export default async function CleanersPage({
         jobs, no password needed. Their working days and hours decide which slots customers are
         offered, so keep them right.
       </p>
+
+      <SmsMasterPanel back="/admin/cleaners" />
 
       {error && (
         <p className="mb-4 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>
@@ -143,6 +146,8 @@ export default async function CleanersPage({
                   </span>
                 )}
               </div>
+              <div className="flex items-center gap-2">
+              {c.active && <SmsSwitch kind="cleaner" id={c.id} name={c.name} smsOk={c.sms_ok} />}
               <form action={toggleCleaner}>
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="active" value={String(!c.active)} />
@@ -150,6 +155,7 @@ export default async function CleanersPage({
                   {c.active ? "Deactivate" : "Reactivate"}
                 </button>
               </form>
+              </div>
             </div>
             {c.active && <Schedule c={c} />}
 
@@ -179,7 +185,12 @@ export default async function CleanersPage({
                     be told about jobs until one is added.
                   </span>
                 )}
-                {!c.email && smsConfigured() && (
+                {!c.email && smsConfigured() && c.sms_ok === false && (
+                  <span className="basis-full font-medium text-amber-700">
+                    No email and texts are off for {c.name.split(" ")[0]} &mdash; they won&apos;t be told about jobs.
+                  </span>
+                )}
+                {!c.email && smsConfigured() && c.sms_ok !== false && (
                   <span className="basis-full text-slate-500">
                     No email &mdash; job alerts go by text to {c.phone}.
                   </span>
