@@ -1,4 +1,4 @@
-import { sendTestSms, toggleCleanerSms, toggleCustomerSms, toggleSmsMaster } from "@/app/admin/actions";
+import { sendAllTemplateTexts, sendTestSms, toggleCleanerSms, toggleCustomerSms, toggleSmsMaster } from "@/app/admin/actions";
 import { smsConfigured } from "@/lib/sms";
 import { getSmsEnabled } from "@/lib/supabaseAdmin";
 
@@ -62,8 +62,20 @@ export async function SmsMasterPanel({
             className="w-40 border border-slate-300 px-2 py-1.5 text-sm"
           />
           <button className="bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800">Send test</button>
+          <button
+            formAction={sendAllTemplateTexts}
+            title="Sends all 9 texts with made-up details, so you can see exactly what people get (about 40p)"
+            className="bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100"
+          >
+            Send me every template
+          </button>
           {testResult === "ok" && <span className="font-medium text-emerald-700">Sent. It should arrive within a minute.</span>}
-          {testResult && testResult !== "ok" && (
+          {testResult?.startsWith("samples-") && (
+            <span className="font-medium text-emerald-700">
+              Sent {testResult.slice(8)} example texts. They should all arrive within a minute or two.
+            </span>
+          )}
+          {testResult && testResult !== "ok" && !testResult.startsWith("samples-") && (
             <span className="font-medium text-rose-700">Didn&apos;t send: {testResult}</span>
           )}
         </form>

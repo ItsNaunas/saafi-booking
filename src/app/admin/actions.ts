@@ -81,7 +81,7 @@ import { quotePrice, type Frequency } from "@/lib/pricing";
 import { newReference, spawnNextOccurrence, ensureSeriesHorizon } from "@/lib/recurring";
 import { settleBookingWithSavedCard, createCardSetupLink } from "@/lib/cardOnFile";
 import { toMinutes, toHHMM, londonWallClock } from "@/lib/scheduling";
-import { sendSms, smsCleanerAssigned, smsCleanerJobChanged } from "@/lib/sms";
+import { sampleTexts, sendSms, smsCleanerAssigned, smsCleanerJobChanged } from "@/lib/sms";
 import { ALLOWED_TRANSITIONS as ALLOWED } from "@/lib/statusFlow";
 
 /** The people on a job: the cleaner, and on a deep clean the second one. */
@@ -361,6 +361,26 @@ export async function sendTestSms(formData: FormData) {
     (e) => ({ ok: false, reason: String(e) })
   );
   redirect(`${back}?smstest=${r.ok ? "ok" : encodeURIComponent(r.reason ?? "failed")}`);
+}
+
+/**
+ * Preview: every text template, filled with made-up details, to one number.
+ * Ignores the master and per-person switches like the plain test does.
+ */
+export async function sendAllTemplateTexts(formData: FormData) {
+  const to = String(formData.get("to") ?? "").trim();
+  const back = String(formData.get("back") ?? "") === "/admin/cleaners" ? "/admin/cleaners" : "/admin/customers";
+  let sent = 0;
+  let failure = "";
+  for (const body of sampleTexts()) {
+    const r = await sendSms(to, body).catch((e) => ({ ok: false, reason: String(e) }));
+    if (r.ok) sent++;
+    else {
+      failure = r.reason ?? "failed";
+      break;
+    }
+  }
+  redirect(`${back}?smstest=${failure ? encodeURIComponent(failure) : `samples-${sent}`}`);
 }
 
 /** The master switch: no text goes to anyone while this is off. */
