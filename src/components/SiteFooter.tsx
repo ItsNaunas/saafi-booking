@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { contact, socials } from "@/lib/business";
 import { AREAS } from "@/lib/areas";
+import CookieSettingsButton from "./CookieSettingsButton";
 
 /**
  * The footer on every public page. Shared so the service pages carry the
@@ -129,6 +130,8 @@ export default function SiteFooter() {
       <div className="border-t border-slate-800">
         <div className="mx-auto max-w-6xl px-4 py-6 text-center text-xs">
           © {new Date().getFullYear()} SAAFI Cleaning Service. All rights reserved.
+          <span aria-hidden className="mx-2 text-slate-600">·</span>
+          <CookieSettingsButton className={LINK} />
         </div>
       </div>
     </footer>
