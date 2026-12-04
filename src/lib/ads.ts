@@ -6,13 +6,12 @@
  * /api/bookings has actually saved the booking — never on a price alone.
  *
  * The conversion label (the part after the slash in send_to) comes from
- * Google Ads → Goals → Conversions → "Booking form submitted" → Tag setup.
- * It lives in Vercel env so it can be set without a commit; unset, the page
- * still loads the tag but no conversion event is sent.
+ * Google Ads account 735-865-5817 → Goals → Conversions →
+ * "Booking form submitted" → Tag setup.
  */
 export const GOOGLE_ADS_ID = "AW-18607395207";
 
-const CONVERSION_LABEL = process.env.NEXT_PUBLIC_GOOGLE_ADS_BOOKING_LABEL;
+const CONVERSION_LABEL = "nZU0CJf2gsQdEIej2ahF";
 
 type Gtag = (...args: unknown[]) => void;
 
@@ -20,7 +19,7 @@ export function trackBookingConversion(opts: {
   reference: string;
   value: number | null;
 }) {
-  if (!CONVERSION_LABEL || typeof window === "undefined") return;
+  if (typeof window === "undefined") return;
   const gtag = (window as unknown as { gtag?: Gtag }).gtag;
   if (typeof gtag !== "function") return;
   gtag("event", "conversion", {
