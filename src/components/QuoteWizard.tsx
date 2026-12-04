@@ -30,6 +30,7 @@ import {
   deepConfig,
 } from "@/lib/deepClean";
 import { DEEP_EXTRA_COVERS, STANDARD_EXTRA_COVERS } from "@/lib/included";
+import { trackBookingConversion } from "@/lib/ads";
 
 /** Which field a validation message belongs to, so it can be shown in place. */
 type FieldKey =
@@ -545,6 +546,14 @@ export default function QuoteWizard({
       setServerPrice(typeof data.quotedPrice === "number" ? data.quotedPrice : null);
       setTimeDropped(Boolean(data.timeDropped));
       setDuplicate(Boolean(data.duplicate));
+      // A real booking was saved — this, not seeing a price, is the Google Ads
+      // conversion. A duplicate is a resubmit of one already counted.
+      if (!data.duplicate) {
+        trackBookingConversion({
+          reference: data.reference,
+          value: typeof data.quotedPrice === "number" ? data.quotedPrice : null,
+        });
+      }
     } catch {
       setFormError("Network problem — please try again or call us");
     } finally {

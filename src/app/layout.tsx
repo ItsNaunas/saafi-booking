@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import Script from "next/script";
 import "./globals.css";
 import { site } from "@/lib/business";
+import { GOOGLE_ADS_ID } from "@/lib/ads";
 
 /**
  * Self-hosted so the site never depends on a third-party font host at render
@@ -65,7 +67,21 @@ export default function RootLayout({
       lang="en"
       className={`${generalSans.variable} ${cabinetGrotesk.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        {/* Google tag (Google Ads) — on every page so ad clicks are attributed
+            when a booking converts later on /quote. */}
+        <Script
+          src={`https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ADS_ID}`}
+          strategy="afterInteractive"
+        />
+        <Script id="google-tag" strategy="afterInteractive">
+          {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', '${GOOGLE_ADS_ID}');`}
+        </Script>
+      </body>
     </html>
   );
 }
