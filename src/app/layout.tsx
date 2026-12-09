@@ -3,8 +3,9 @@ import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import { site } from "@/lib/business";
-import { CONSENT_KEY, GOOGLE_ADS_ID } from "@/lib/ads";
+import { CONSENT_KEY, GOOGLE_ADS_ID, META_DOMAIN_VERIFICATION } from "@/lib/ads";
 import CookieBanner from "@/components/CookieBanner";
+import MetaPixel from "@/components/MetaPixel";
 
 /**
  * Self-hosted so the site never depends on a third-party font host at render
@@ -51,6 +52,9 @@ export const metadata: Metadata = {
       "Family-run home cleaning across Oxfordshire. See your price online in under a minute — clear per-visit prices, no hidden extras, and pay securely online when you book.",
   },
   twitter: { card: "summary_large_image" },
+  // Meta Business domain verification. Not tracking: sets nothing, so it
+  // loads for everyone. The pixel itself waits for consent (MetaPixel).
+  other: { "facebook-domain-verification": META_DOMAIN_VERIFICATION },
   // Search Console ownership, verified from SAAFI's own Google account. The
   // code lives in Vercel env so it can be set without a commit; unset, no tag.
   ...(process.env.GOOGLE_SITE_VERIFICATION && {
@@ -71,6 +75,7 @@ export default function RootLayout({
       <body className="flex min-h-full flex-col">
         {children}
         <CookieBanner />
+        <MetaPixel />
         {/* Google tag (Google Ads) — on every page so ad clicks are attributed
             when a booking converts later on /quote. Consent Mode v2: ad
             cookies are denied until the visitor accepts in the banner; a

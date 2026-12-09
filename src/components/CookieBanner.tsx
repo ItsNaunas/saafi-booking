@@ -10,12 +10,12 @@
 
 import { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { CONSENT_OPEN_EVENT, readConsent, saveConsent, type ConsentChoice } from "@/lib/ads";
+import { CONSENT_CHANGED_EVENT, CONSENT_OPEN_EVENT, readConsent, saveConsent, type ConsentChoice } from "@/lib/ads";
 
 // The banner's visibility lives outside React: unanswered in localStorage, or
 // reopened from the footer. useSyncExternalStore reads it after hydration, so
 // the server HTML never flashes the banner at people who already chose.
-const CHANGED = "saafi:cookie-consent-changed";
+const CHANGED = CONSENT_CHANGED_EVENT;
 let reopened = false;
 
 function subscribe(onChange: () => void) {
@@ -41,9 +41,8 @@ export default function CookieBanner() {
   if (!open || pathname?.startsWith("/admin")) return null;
 
   function choose(choice: ConsentChoice) {
-    saveConsent(choice);
     reopened = false;
-    window.dispatchEvent(new Event(CHANGED));
+    saveConsent(choice); // announces the change itself (CONSENT_CHANGED_EVENT)
   }
 
   return (

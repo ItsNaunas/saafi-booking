@@ -30,7 +30,7 @@ import {
   deepConfig,
 } from "@/lib/deepClean";
 import { DEEP_EXTRA_COVERS, STANDARD_EXTRA_COVERS } from "@/lib/included";
-import { trackBookingConversion } from "@/lib/ads";
+import { trackBookingConversion, trackMeta, trackMetaLead } from "@/lib/ads";
 
 /** Which field a validation message belongs to, so it can be shown in place. */
 type FieldKey =
@@ -213,6 +213,16 @@ export default function QuoteWizard({
         : quotePrice(chosenHours + extrasHours, customerProvidesProducts ?? true, cfg, frequency, addonsTotal),
     [isDeep, deepRooms, deepExtras, chosenHours, extrasHours, customerProvidesProducts, cfg, frequency, addonsTotal]
   );
+
+  // Meta "InitiateCheckout": once per visit, the moment the postcode is
+  // confirmed in our area. Before that the price on screen is only a default;
+  // from here it is their quote.
+  const quoteTracked = useRef(false);
+  useEffect(() => {
+    if (postcodeState !== "ok" || quoteTracked.current) return;
+    quoteTracked.current = true;
+    trackMeta("InitiateCheckout", { value: price, currency: "GBP" });
+  }, [postcodeState, price]);
 
   /* ---------- postcode ---------- */
 
@@ -549,10 +559,12 @@ export default function QuoteWizard({
       // A real booking was saved — this, not seeing a price, is the Google Ads
       // conversion. A duplicate is a resubmit of one already counted.
       if (!data.duplicate) {
-        trackBookingConversion({
+        const conversion = {
           reference: data.reference,
           value: typeof data.quotedPrice === "number" ? data.quotedPrice : null,
-        });
+        };
+        trackBookingConversion(conversion);
+        trackMetaLead(conversion);
       }
     } catch {
       setFormError("Network problem — please try again or call us");
