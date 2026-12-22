@@ -435,37 +435,54 @@ export async function cleanerRequestTimeOff(formData: FormData) {
  * Before/after photos from the phone camera. Optional by deliberate default —
  * whether they become required is the family's call. Capped and validated
  * here because the input is a phone in the field, not a trusted client.
+ *
+ * The phone (PhotoUpload.tsx) shrinks each photo and sends one per call, to
+ * stay under the 1 MB server-action body limit. It used to post raw camera
+ * files, which were rejected before reaching this code: zero photos were ever
+ * saved in production (checked 2026-12-22). The result is returned so the
+ * phone can say what failed instead of failing silently.
  */
-export async function cleanerUploadPhotos(formData: FormData) {
+export type PhotoUploadResult = { saved: number; error?: string };
+
+export async function cleanerUploadPhotos(formData: FormData): Promise<PhotoUploadResult> {
   const token = String(formData.get("token") ?? "");
   const bookingId = String(formData.get("booking_id") ?? "");
   const phase = String(formData.get("phase") ?? "");
-  if (phase !== "before" && phase !== "after") return;
+  if (phase !== "before" && phase !== "after") return { saved: 0, error: "Something went wrong. Reload the page." };
   const found = await ownJob(token, bookingId, ["confirmed", "completed"]);
-  if (!found) return;
+  if (!found) return { saved: 0, error: "This job can't take photos any more. Reload the page." };
 
   const files = formData.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
-  if (files.length === 0) return;
+  if (files.length === 0) return { saved: 0, error: "No photo came through. Try again." };
 
+  let saved = 0;
+  let error: string | undefined;
   try {
     await ensurePhotoBucket();
-    // A handful per tap is plenty; 8MB each keeps phone photos in and abuse out.
+    // A handful per call is plenty; 8MB each keeps phone photos in and abuse out.
     for (const file of files.slice(0, 6)) {
-      if (file.size > 8 * 1024 * 1024) continue;
       const type = file.type || "image/jpeg";
-      if (!type.startsWith("image/")) continue;
+      if (file.size > 8 * 1024 * 1024 || !type.startsWith("image/")) {
+        error = "That file isn't a photo we can save.";
+        continue;
+      }
       const ext = type.split("/")[1]?.replace("jpeg", "jpg") ?? "jpg";
       const path = `${bookingId}/${phase}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
       await uploadJobPhoto(path, await file.arrayBuffer(), type);
+      // The row is what the job page and admin count — a stored file with no
+      // row is invisible, so a failed insert is a failed upload.
       await insertBookingPhoto({
         booking_id: bookingId,
         cleaner_id: found.cleaner.id,
         phase,
         path,
-      }).catch((e) => console.error("[cleaner] photo row insert failed:", e));
+      });
+      saved += 1;
     }
   } catch (e) {
     console.error("[cleaner] photo upload failed:", e);
+    error = "The photo didn't save. Check your signal and try again.";
   }
   revalidatePath(`/c/${token}`);
+  return { saved, error };
 }

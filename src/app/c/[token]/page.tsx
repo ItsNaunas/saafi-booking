@@ -19,13 +19,13 @@ import {
   cleanerReportIssue,
   cleanerUndoFinish,
   cleanerRequestTimeOff,
-  cleanerUploadPhotos,
 } from "./actions";
 import { ISSUE_LABEL } from "@/lib/statusLabels";
 import { CLEANER_HOURLY, workedSplit, type WorkedSplit } from "@/lib/cleanerPay";
 import JobClock from "./JobClock";
 import ActualHoursField from "./ActualHoursField";
 import JobChecklist from "./JobChecklist";
+import PhotoUpload from "./PhotoUpload";
 import { checklistFor } from "@/lib/checklist";
 import LocationStamp from "./LocationStamp";
 import PendingButton from "@/components/PendingButton";
@@ -633,31 +633,13 @@ function JobCard({
       {running && (
         <div className="mt-2 grid grid-cols-2 gap-2">
           {(["before", "after"] as const).map((phase) => (
-            <form key={phase} action={cleanerUploadPhotos} className="bg-white p-2 ring-1 ring-slate-200">
-              <input type="hidden" name="token" value={token} />
-              <input type="hidden" name="booking_id" value={j.id} />
-              <input type="hidden" name="phase" value={phase} />
-              <label className="block text-center">
-                <span className="block text-xs font-semibold text-slate-600">
-                  📷 {phase === "before" ? "Before" : "After"}
-                  {photos && photos[phase] > 0 && ` · ${photos[phase]} saved`}
-                </span>
-                <input
-                  type="file"
-                  name="photos"
-                  accept="image/*"
-                  capture="environment"
-                  multiple
-                  className="mt-1 w-full text-xs text-slate-500 file:mr-2 file:border-0 file:bg-slate-100 file:px-2 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700"
-                />
-              </label>
-              <PendingButton
-                pendingLabel="Uploading…"
-                className="mt-1 w-full bg-slate-100 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-              >
-                Upload
-              </PendingButton>
-            </form>
+            <PhotoUpload
+              key={phase}
+              token={token}
+              bookingId={j.id}
+              phase={phase}
+              saved={photos?.[phase] ?? 0}
+            />
           ))}
         </div>
       )}
