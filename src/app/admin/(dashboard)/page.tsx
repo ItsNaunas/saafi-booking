@@ -11,6 +11,7 @@ import {
 } from "@/lib/supabaseAdmin";
 import { outcomeLabel } from "@/lib/outcomes";
 import { setBookingStatus, stopRecurring, assignCleaner } from "@/app/admin/actions";
+import ConfirmButton from "@/components/ConfirmButton";
 import {
   busyFromBooking,
   fitForJob,
@@ -457,14 +458,30 @@ function BookingCard({
       )}
 
       <div className="mt-2 flex flex-wrap gap-2">
-        {next && (
+        {/* No "Complete" until someone is assigned — it emails the customer
+            that the clean is done and raises the bill. Even then, it asks. */}
+        {next && !(next.to === "completed" && !b.cleaner_id) && (
           <form action={setBookingStatus}>
             <input type="hidden" name="id" value={b.id} />
             <input type="hidden" name="from" value={b.status} />
             <input type="hidden" name="to" value={next.to} />
-            <button className="bg-brand-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-700">
-              {next.label}
-            </button>
+            {next.to === "completed" || next.to === "paid" ? (
+              <ConfirmButton
+                confirm={
+                  next.to === "completed"
+                    ? `Has ${b.customer_name}'s clean actually happened? This emails them that it's done and sends the bill.`
+                    : `Mark ${b.customer_name}'s booking as paid? Only do this if the money has arrived (cash or bank transfer).`
+                }
+                pendingLabel="Saving…"
+                className="bg-brand-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-700"
+              >
+                {next.label}
+              </ConfirmButton>
+            ) : (
+              <button className="bg-brand-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+                {next.label}
+              </button>
+            )}
           </form>
         )}
         {isRecurring && b.recurring_active && b.status !== "cancelled" && (

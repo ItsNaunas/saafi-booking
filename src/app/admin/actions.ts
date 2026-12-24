@@ -31,6 +31,7 @@ import {
   setTimeOffStatus,
   amountDueFor,
   paidSoFar,
+  voidOpenAdjustments,
   recordBookingRefund,
   markPaymentLinkSent,
   getSuggestion,
@@ -124,6 +125,35 @@ export async function setBookingStatus(formData: FormData) {
     if (current && current.preferred_date > today) {
       redirect(`/admin/booking/${id}?status_error=early`);
     }
+  }
+
+  // Completing a job that nobody was sent to used to be one tap from the
+  // pipeline: it emailed the customer "your clean is done" with a payment link
+  // and tried their saved card. Found 2026-12-24 on a test booking.
+  if (from === "confirmed" && to === "completed") {
+    const current = await getBooking(id);
+    if (current && !current.cleaner_id) redirect(`/admin/booking/${id}?status_error=no_cleaner`);
+  }
+
+  // Reopening a cleaned job: the office-side version of the cleaner's 15-minute
+  // undo, for when a job was marked done by mistake. Never once money is in.
+  if (from === "completed" && to === "confirmed") {
+    const current = await getBooking(id);
+    if (!current) return;
+    if (paidSoFar(current) > 0) redirect(`/admin/booking/${id}?status_error=paid`);
+    await voidOpenAdjustments(id).catch(() => {});
+    await deactivatePaymentLink(current).catch(() => {});
+    await updateBooking(id, {
+      status: "confirmed",
+      finished_at: null,
+      actual_hours: null,
+      final_price: null,
+      price_status: "quoted",
+    });
+    revalidatePath("/admin");
+    revalidatePath("/admin/calendar");
+    revalidatePath(`/admin/booking/${id}`);
+    return;
   }
 
   const updated = await updateBookingStatus(id, to);

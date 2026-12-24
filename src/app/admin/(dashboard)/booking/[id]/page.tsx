@@ -205,6 +205,16 @@ export default async function BookingDetailPage({
 
       <Adjustments rows={adjustments} />
 
+      {sendResult.status_error === "no_cleaner" && (
+        <p className="mb-4 bg-amber-50 p-4 text-sm font-semibold text-amber-900 ring-1 ring-amber-300">
+          Assign a cleaner before marking this clean done. Completing it emails the customer and sends the bill.
+        </p>
+      )}
+      {sendResult.status_error === "paid" && (
+        <p className="mb-4 bg-amber-50 p-4 text-sm font-semibold text-amber-900 ring-1 ring-amber-300">
+          Money has already come in on this job, so it can&apos;t be reopened here. Refund first, or sort it out in Stripe.
+        </p>
+      )}
       {sendResult.status_error === "early" && (
         <div className="mb-4 bg-amber-50 p-4 text-sm ring-1 ring-amber-300">
           <p className="font-semibold text-amber-900">
@@ -234,9 +244,15 @@ export default async function BookingDetailPage({
           <select
             id="status-to"
             name="to"
-            defaultValue={ALLOWED_TRANSITIONS[b.status][0]}
+            // Starts on "Choose…": defaulting to the next step put "Paid" one
+            // click from Set (how a test job got marked paid with no money).
+            defaultValue=""
+            required
             className="border border-slate-300 px-2 py-1.5 text-sm text-slate-700"
           >
+            <option value="" disabled>
+              Choose…
+            </option>
             {ALLOWED_TRANSITIONS[b.status].map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABEL[s]}

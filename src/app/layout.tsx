@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import Script from "next/script";
 import "./globals.css";
 import { site } from "@/lib/business";
-import { CONSENT_KEY, GOOGLE_ADS_ID, META_DOMAIN_VERIFICATION } from "@/lib/ads";
+import { META_DOMAIN_VERIFICATION } from "@/lib/ads";
 import CookieBanner from "@/components/CookieBanner";
 import MetaPixel from "@/components/MetaPixel";
+import GoogleTag from "@/components/GoogleTag";
 
 /**
  * Self-hosted so the site never depends on a third-party font host at render
@@ -76,39 +76,8 @@ export default function RootLayout({
         {children}
         <CookieBanner />
         <MetaPixel />
-        {/* Google tag (Google Ads) — on every page so ad clicks are attributed
-            when a booking converts later on /quote. Consent Mode v2: ad
-            cookies are denied until the visitor accepts in the banner; a
-            stored "yes" is applied here, before config, so it counts from the
-            first page view. While denied, Google gets cookieless pings only. */}
-        <Script
-          src={`https://www.googletagmanager.com/gtag/js?id=${GOOGLE_ADS_ID}`}
-          strategy="afterInteractive"
-        />
-        <Script id="google-tag" strategy="afterInteractive">
-          {`window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('consent', 'default', {
-  ad_storage: 'denied',
-  ad_user_data: 'denied',
-  ad_personalization: 'denied',
-  analytics_storage: 'denied'
-});
-try {
-  if (localStorage.getItem('${CONSENT_KEY}') === 'granted') {
-    gtag('consent', 'update', {
-      ad_storage: 'granted',
-      ad_user_data: 'granted',
-      ad_personalization: 'granted',
-      analytics_storage: 'granted'
-    });
-  }
-} catch (e) {}
-gtag('set', 'ads_data_redaction', true);
-gtag('set', 'url_passthrough', true);
-gtag('js', new Date());
-gtag('config', '${GOOGLE_ADS_ID}');`}
-        </Script>
+        {/* Google tag — public pages only; see components/GoogleTag. */}
+        <GoogleTag />
       </body>
     </html>
   );

@@ -12,7 +12,10 @@ import type { BookingStatus } from "./supabaseAdmin";
 export const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   requested: ["confirmed", "cancelled"],
   confirmed: ["completed", "cancelled", "no_access"],
-  completed: ["paid"],
+  // Back to Booked in = "this wasn't really finished" (a mis-tap, a test). Only
+  // while no money has come in — setBookingStatus enforces that and undoes
+  // the finish properly (hours, price, adjustments, payment link).
+  completed: ["paid", "confirmed"],
   // Escape hatch for a booking that reached `paid` while the work was still
   // outstanding (the pre-2026-08-28 webhook did this to every prepaid
   // booking): push it back into the flow. Its money survives in amount_paid.

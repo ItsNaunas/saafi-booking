@@ -259,7 +259,10 @@ export function formatTime(hhmm: string): string {
 export function formatTimeRange(hhmm: string, hours: number): string {
   const start = toMinutes(hhmm);
   if (start === null) return hhmm;
-  return `${formatTime(hhmm)}–${formatTime(toHHMM(start + Math.round(hours * 60)))}`;
+  // Wrap past midnight: a 23:00 start for 4h read "11pm–27:00".
+  const end = start + Math.round(hours * 60);
+  const nextDay = end >= 24 * 60;
+  return `${formatTime(hhmm)}–${formatTime(toHHMM(end % (24 * 60)))}${nextDay ? " (next day)" : ""}`;
 }
 
 /** How well a given cleaner suits a given job. */

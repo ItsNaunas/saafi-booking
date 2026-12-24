@@ -10,6 +10,7 @@
 
 import { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { isPrivatePath } from "@/lib/privatePaths";
 import { CONSENT_CHANGED_EVENT, CONSENT_OPEN_EVENT, readConsent, saveConsent, type ConsentChoice } from "@/lib/ads";
 
 // The banner's visibility lives outside React: unanswered in localStorage, or
@@ -37,8 +38,9 @@ export default function CookieBanner() {
   const pathname = usePathname();
   const open = useSyncExternalStore(subscribe, isOpen, closedOnServer);
 
-  // The admin CRM is staff-only; no banner there.
-  if (!open || pathname?.startsWith("/admin")) return null;
+  // Private pages (admin, cleaner and customer links) load no tracking, so
+  // there is nothing to consent to there.
+  if (!open || isPrivatePath(pathname)) return null;
 
   function choose(choice: ConsentChoice) {
     reopened = false;
