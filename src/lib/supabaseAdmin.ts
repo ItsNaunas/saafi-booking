@@ -58,6 +58,8 @@ export type BookingRow = {
   /** Deep cleans: the second person on the job (2026-09-13 migration). */
   second_cleaner_id?: string | null;
   second_acknowledged_at?: string | null;
+  /** Office switch: no before/after photos needed on this job. Lands with supabase/2026-12-24-photos-not-needed.sql. */
+  photos_not_needed?: boolean | null;
   quoted_price: number;
   preferred_date: string;
   /** "09:30:00" local. Null on bookings taken before scheduling existed. */
@@ -279,6 +281,7 @@ export async function updateBooking(
       | "finished_lng"
       | "outcome_reason"
       | "outcome_note"
+      | "photos_not_needed"
     >
   >
 ): Promise<BookingRow | null> {

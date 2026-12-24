@@ -2,16 +2,11 @@
 
 // Before/after photo upload for the cleaner's phone.
 //
-// Why this is a client component: the old version posted the raw camera files
-// straight to the server action. A phone photo is 2–6 MB, a Next.js server
-// action accepts 1 MB by default and Vercel refuses any request over ~4.5 MB,
-// so a normal photo was rejected before our code ever ran — and the cleaner
-// saw nothing. Production held zero photos on 2026-12-22.
-//
-// Now each photo is shrunk on the phone (longest edge 1600px, JPEG) and sent
-// on its own, and every failure is shown on screen.
+// Each photo is shrunk on the phone (lib/shrinkPhoto) and sent on its own: a
+// raw 2–6 MB camera file is over the 1 MB server-action limit, which is why no
+// photo had ever saved before 2026-12-24. Every failure is shown on screen.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cleanerUploadPhotos } from "./actions";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
@@ -21,20 +16,51 @@ type Status =
   | { kind: "working"; done: number; total: number }
   | { kind: "result"; saved: number; failed: number; message?: string };
 
+export type SavedPhoto = { id: string; url: string | null };
+
+/**
+ * Fired on every successful save, so other parts of the page (the Finish
+ * buttons, the step uploader behind a prompt) update at once instead of
+ * waiting for the server refresh. Without it, a Finish tapped in the second
+ * before the refresh landed re-opened "attach after pictures".
+ */
+export const PHOTO_SAVED_EVENT = "saafi:photo-saved";
+export type PhotoSavedDetail = { bookingId: string; phase: "before" | "after"; count: number };
+
 export default function PhotoUpload({
   token,
   bookingId,
   phase,
   saved,
+  thumbs = [],
+  required = false,
+  onSaved,
 }: {
   token: string;
   bookingId: string;
   phase: "before" | "after";
   saved: number;
+  thumbs?: SavedPhoto[];
+  required?: boolean;
+  /** Called after at least one photo saved (the photo gates close on it). */
+  onSaved?: () => void;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // Saved as far as this phone knows, ahead of the server refresh. Max with the
+  // server's count so the two never double up.
+  const [known, setKnown] = useState(0);
+  const count = Math.max(saved, known);
+
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<PhotoSavedDetail>).detail;
+      if (d.bookingId === bookingId && d.phase === phase) setKnown((k) => Math.max(k, d.count));
+    };
+    window.addEventListener(PHOTO_SAVED_EVENT, on);
+    return () => window.removeEventListener(PHOTO_SAVED_EVENT, on);
+  }, [bookingId, phase]);
 
   async function upload(files: File[]) {
     if (files.length === 0) return;
@@ -43,8 +69,7 @@ export default function PhotoUpload({
     let message: string | undefined;
     setStatus({ kind: "working", done: 0, total: files.length });
 
-    // One at a time: keeps each request small, and one bad photo can't sink
-    // the rest.
+    // One at a time: keeps each request small, and one bad photo can't sink the rest.
     for (const [i, file] of files.entries()) {
       try {
         const blob = await shrinkPhoto(file);
@@ -68,18 +93,35 @@ export default function PhotoUpload({
 
     setStatus({ kind: "result", saved: ok, failed, message });
     if (input.current) input.current.value = "";
+    if (ok > 0) {
+      const detail: PhotoSavedDetail = { bookingId, phase, count: count + ok };
+      window.dispatchEvent(new CustomEvent(PHOTO_SAVED_EVENT, { detail }));
+      onSaved?.();
+    }
     router.refresh();
   }
 
   const working = status.kind === "working";
+  const word = phase === "before" ? "before" : "after";
+  const has = count > 0;
 
   return (
-    <div className="bg-white p-2 ring-1 ring-slate-200">
-      <label className="block text-center">
-        <span className="block text-xs font-semibold text-slate-600">
-          📷 {phase === "before" ? "Before" : "After"}
-          {saved > 0 && ` · ${saved} saved`}
-        </span>
+    <div>
+      <label
+        className={`flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-3 text-base font-semibold transition ${
+          working
+            ? "bg-slate-200 text-slate-600"
+            : has
+              ? "border-2 border-brand-600 bg-white text-brand-700 hover:bg-brand-50"
+              : "bg-brand-600 text-white hover:bg-brand-700"
+        }`}
+      >
+        <span aria-hidden>📷</span>
+        {working
+          ? `Uploading ${Math.min(status.done + 1, status.total)} of ${status.total}…`
+          : has
+            ? `Add more ${word} photos`
+            : `Take ${word} photos`}
         <input
           ref={input}
           type="file"
@@ -88,23 +130,38 @@ export default function PhotoUpload({
           multiple
           disabled={working}
           onChange={(e) => upload(Array.from(e.currentTarget.files ?? []))}
-          className="mt-1 w-full text-xs text-slate-500 file:mr-2 file:border-0 file:bg-slate-100 file:px-2 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700"
+          className="sr-only"
         />
       </label>
-      {status.kind === "working" && (
-        <p className="mt-1 text-center text-xs text-slate-600" aria-live="polite">
-          Uploading {status.done + 1 > status.total ? status.total : status.done + 1} of {status.total}…
-        </p>
-      )}
-      {status.kind === "result" && (
-        <p
-          className={`mt-1 text-center text-xs ${status.failed ? "font-semibold text-red-700" : "text-green-700"}`}
-          aria-live="polite"
-        >
-          {status.failed === 0
-            ? `✓ ${status.saved} saved`
-            : `${status.failed} didn't save${status.saved ? ` (${status.saved} did)` : ""}. ${status.message ?? "Check your signal and try again."}`}
-        </p>
+
+      <p className="mt-2 text-center text-sm" aria-live="polite">
+        {status.kind === "result" && status.failed > 0 ? (
+          <span className="font-semibold text-red-700">
+            {status.failed} didn&apos;t save{status.saved ? ` (${status.saved} did)` : ""}.{" "}
+            {status.message ?? "Check your signal and try again."}
+          </span>
+        ) : has ? (
+          <span className="font-semibold text-brand-700">
+            ✓ {count} {word} photo{count === 1 ? "" : "s"} saved
+          </span>
+        ) : (
+          <span className="text-slate-600">
+            {required ? `At least 1 ${word} photo needed` : `No ${word} photos yet`}
+          </span>
+        )}
+      </p>
+
+      {thumbs.length > 0 && (
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          {thumbs.map((t) =>
+            t.url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URLs, not optimisable
+              <img key={t.id} src={t.url} alt={`${word} photo`} className="aspect-square w-full object-cover ring-1 ring-slate-200" />
+            ) : (
+              <div key={t.id} className="aspect-square w-full bg-slate-100 ring-1 ring-slate-200" />
+            )
+          )}
+        </div>
       )}
     </div>
   );

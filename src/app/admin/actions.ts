@@ -199,6 +199,24 @@ export async function setBookingStatus(formData: FormData) {
   revalidatePath(`/admin/booking/${id}`);
 }
 
+/**
+ * The office's per-job exception to required photos ("unless instructed
+ * otherwise" — Dulla, 21 Dec 2026). Pre-migration the column is missing and the
+ * write fails; say so on the page rather than pretend it saved.
+ */
+export async function setPhotosNotNeeded(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const on = String(formData.get("on") ?? "") === "1";
+  if (!id) return;
+  try {
+    await updateBooking(id, { photos_not_needed: on });
+  } catch (e) {
+    console.error("[admin] photos_not_needed write failed (migration not run?):", e);
+    redirect(`/admin/booking/${id}?photos_err=1`);
+  }
+  revalidatePath(`/admin/booking/${id}`);
+}
+
 export async function stopRecurring(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   if (!id) return;

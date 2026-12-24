@@ -3,6 +3,8 @@
 // Cleaner actions — authenticated by the cleaner's personal token, NOT the admin session.
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { missingPhotos } from "@/lib/photoRule";
 import { sendAdjustmentPendingEmail, sendVisitFailedEmail } from "@/lib/email";
 import {
   getCleanerByToken,
@@ -13,6 +15,7 @@ import {
   insertBookingIssue,
   insertTimeOffRequest,
   insertBookingPhoto,
+  listPhotosForBooking,
   voidOpenAdjustments,
   saveBookingChecklist,
   paidSoFar,
@@ -89,6 +92,24 @@ export async function cleanerFinishJob(formData: FormData) {
   const found = await ownConfirmedJob(token, bookingId);
   if (!found) return;
   const { cleaner, booking } = found;
+
+  // A finish needs a start: the clock, the location stamp and the before
+  // photos all hang off it. The page never offers Finish before Start; this
+  // stops a hand-made request doing it anyway.
+  if (!booking.started_at) redirect(`/c/${token}?finish=not_started`);
+
+  // Required photos are enforced here, not just on screen: the phone hides
+  // Finish behind the photo prompt, but the rule must hold without the UI.
+  // If the photo list can't be read at all, let the finish through: a database
+  // hiccup must not strand a cleaner on a clean that is done.
+  const photos = await listPhotosForBooking(bookingId).catch(() => null);
+  if (photos) {
+    const missing = missingPhotos(booking, {
+      before: photos.filter((p) => p.phase === "before").length,
+      after: photos.filter((p) => p.phase === "after").length,
+    });
+    if (missing) redirect(`/c/${token}?photos=${missing}`);
+  }
 
   const finishedAt = new Date().toISOString();
   const quotedHours = Number(booking.quoted_hours ?? booking.hours);

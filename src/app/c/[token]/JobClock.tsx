@@ -45,7 +45,7 @@ export default function JobClock({
       <span ref={big} />
       <span
         ref={small}
-        className={`font-medium text-slate-400 ${compact ? "text-xs" : "text-lg"}`}
+        className={`font-medium text-slate-600 ${compact ? "text-xs" : "text-lg"}`}
       />
     </p>
   );

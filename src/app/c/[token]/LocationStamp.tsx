@@ -54,7 +54,7 @@ export default function LocationStamp({ prefix }: { prefix: "started" | "finishe
           <input type="hidden" name={`${prefix}_lng`} value={pos.lng} />
         </>
       )}
-      <p className="mt-2 text-xs text-slate-400">
+      <p className="mt-2 text-xs text-slate-600">
         {state === "on" && "Your location is recorded when you tap — start and finish only, never in between."}
         {state === "asking" && "Checking location — you can tap without waiting."}
         {state === "off" && "Location off — the button works anyway."}

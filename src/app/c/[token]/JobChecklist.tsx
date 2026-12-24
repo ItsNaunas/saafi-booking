@@ -102,7 +102,7 @@ export default function JobChecklist({
               style={{ width: `${total ? Math.round((count / total) * 100) : 0}%` }}
             />
           </span>
-          <span className="text-xs text-slate-400">{open ? "hide" : "show"}</span>
+          <span className="text-xs text-slate-600">{open ? "hide" : "show"}</span>
         </span>
       </button>
 
@@ -131,7 +131,7 @@ export default function JobChecklist({
                 <div key={section.key}>
                   <p className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                     {section.title}
-                    <span className="tnum font-medium normal-case tracking-normal text-slate-400">
+                    <span className="tnum font-medium normal-case tracking-normal text-slate-600">
                       {sectionDone}/{section.items.length}
                     </span>
                   </p>
@@ -144,7 +144,7 @@ export default function JobChecklist({
                               something to hit accurately wearing gloves. */}
                           <label
                             className={`flex min-h-11 cursor-pointer items-center gap-3 px-2 py-1.5 text-sm ${
-                              on ? "text-slate-400 line-through" : "text-slate-700"
+                              on ? "text-slate-600 line-through" : "text-slate-700"
                             }`}
                           >
                             <input

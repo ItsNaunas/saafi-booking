@@ -25,7 +25,10 @@ import { CLEANER_HOURLY, workedSplit, type WorkedSplit } from "@/lib/cleanerPay"
 import JobClock from "./JobClock";
 import ActualHoursField from "./ActualHoursField";
 import JobChecklist from "./JobChecklist";
-import PhotoUpload from "./PhotoUpload";
+import PhotoUpload, { type SavedPhoto } from "./PhotoUpload";
+import { BeforePhotosGate, FinishButton } from "./PhotoGates";
+import { photosRequired } from "@/lib/photoRule";
+import { signedPhotoUrl } from "@/lib/storage";
 import { checklistFor } from "@/lib/checklist";
 import LocationStamp from "./LocationStamp";
 import PendingButton from "@/components/PendingButton";
@@ -66,7 +69,7 @@ function WeekEarnings({ label, w, big }: { label: string; w: WorkedSplit; big?: 
           £{w.earned.toFixed(w.earned % 1 === 0 ? 0 : 2)}
         </span>
       </div>
-      <p className="mt-0.5 text-xs text-slate-400">
+      <p className="mt-0.5 text-xs text-slate-600">
         {parts.length > 0 ? parts.join(" · ") : "no finished jobs"}
       </p>
     </div>
@@ -75,10 +78,12 @@ function WeekEarnings({ label, w, big }: { label: string; w: WorkedSplit; big?: 
 
 export default async function CleanerJobsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ photos?: string; finish?: string }>;
 }) {
-  const { token } = await params;
+  const [{ token }, flags] = await Promise.all([params, searchParams]);
   const cleaner = await getCleanerByToken(token);
   if (!cleaner) notFound();
 
@@ -136,11 +141,25 @@ export default async function CleanerJobsPage({
   // count is the cleaner's receipt that the upload landed.
   const inProgress = [...todaysJobs, ...overdue].filter((j) => j.started_at);
   const photoCounts = new Map<string, { before: number; after: number }>();
+  const photoThumbs = new Map<string, { before: SavedPhoto[]; after: SavedPhoto[] }>();
   for (const j of inProgress) {
     const photos = await listPhotosForBooking(j.id).catch(() => []);
     photoCounts.set(j.id, {
       before: photos.filter((ph) => ph.phase === "before").length,
       after: photos.filter((ph) => ph.phase === "after").length,
+    });
+    // Thumbnails are the cleaner's proof the upload landed. Short-lived
+    // signed links: the bucket is private.
+    const withUrls = await Promise.all(
+      photos.map(async (ph) => ({
+        id: ph.id,
+        phase: ph.phase,
+        url: await signedPhotoUrl(ph.path).catch(() => null),
+      }))
+    );
+    photoThumbs.set(j.id, {
+      before: withUrls.filter((ph) => ph.phase === "before"),
+      after: withUrls.filter((ph) => ph.phase === "after"),
     });
   }
 
@@ -149,6 +168,12 @@ export default async function CleanerJobsPage({
   // other jobs, their hours and their time off to reach Finish.
   const activeJob =
     [...overdue, ...todaysJobs].find((j) => j.started_at && j.status === "confirmed") ?? null;
+  const activeCounts = activeJob ? (photoCounts.get(activeJob.id) ?? { before: 0, after: 0 }) : null;
+  // Straight after Start: the before-photo prompt that can't be closed.
+  const needsBefore =
+    activeJob && activeCounts ? photosRequired(activeJob) && activeCounts.before === 0 : false;
+  const afterMissing =
+    activeJob && activeCounts ? photosRequired(activeJob) && activeCounts.after === 0 : false;
   const restToday = todaysJobs.filter((j) => j.id !== activeJob?.id);
   const restOverdue = overdue.filter((j) => j.id !== activeJob?.id);
 
@@ -211,7 +236,7 @@ export default async function CleanerJobsPage({
             <div className="mt-3 border-t border-slate-100 pt-3">
               <WeekEarnings label="Last week" w={workedLastWeek} />
             </div>
-            <p className="mt-3 text-xs text-slate-400">
+            <p className="mt-3 text-xs text-slate-600">
               Counted from the jobs you finished in the app — standard hours at £
               {CLEANER_HOURLY.standard}/h, deep cleans at £{CLEANER_HOURLY.deep}/h. The office
               confirms the final figure when they pay you.
@@ -291,7 +316,7 @@ export default async function CleanerJobsPage({
                 <PendingButton pendingLabel="Sending…" className="w-full rounded-full bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-900">
                   Send request
                 </PendingButton>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-600">
                   The office says yes or no — approved days are blocked out so nothing gets booked on you.
                 </p>
               </form>
@@ -319,11 +344,19 @@ export default async function CleanerJobsPage({
 
         {activeJob ? (
           <>
+            {flags.photos && (
+              <p className="mb-3 bg-red-50 p-3 text-sm font-semibold text-red-800 ring-1 ring-red-200">
+                {flags.photos === "before"
+                  ? "Please add before photos first."
+                  : "Please attach after pictures before finishing."}
+              </p>
+            )}
             <JobCard
               j={activeJob}
               token={token}
               live
               photos={photoCounts.get(activeJob.id)}
+              thumbs={photoThumbs.get(activeJob.id)}
             />
             {/* Everything else is still one tap away, just not in the way. */}
             <details className="mt-6 border-t border-slate-200 pt-4">
@@ -359,6 +392,8 @@ export default async function CleanerJobsPage({
           boxes. The button is outside the form and reaches it by id, which
           HTML allows; pressing it twice is harmless because the action
           refuses a job that is no longer 'confirmed'. */}
+      {activeJob && needsBefore && <BeforePhotosGate token={token} bookingId={activeJob.id} />}
+
       {activeJob && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
           <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
@@ -366,13 +401,15 @@ export default async function CleanerJobsPage({
               <p className="truncate text-xs text-slate-500">On site at {activeJob.postcode}</p>
               <JobClock startedAt={activeJob.started_at as string} compact />
             </div>
-            <button
-              type="submit"
-              form={`finish-${activeJob.id}`}
+            <FinishButton
+              formId={`finish-${activeJob.id}`}
+              token={token}
+              bookingId={activeJob.id}
+              afterMissing={afterMissing}
               className="shrink-0 rounded-full bg-brand-600 px-6 py-3 text-base font-bold text-white hover:bg-brand-700"
             >
               ✓ Finish job
-            </button>
+            </FinishButton>
           </div>
         </div>
       )}
@@ -399,8 +436,46 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+function Step({
+  n,
+  title,
+  done,
+  children,
+}: {
+  n: number;
+  title: string;
+  done?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="bg-white p-4 ring-1 ring-slate-200">
+      <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-900">
+        <span
+          aria-hidden
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+            done ? "bg-brand-600 text-white" : "bg-slate-200 text-slate-700"
+          }`}
+        >
+          {done ? "✓" : n}
+        </span>
+        {title}
+        {done && <span className="sr-only">(done)</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function NoPhotosNote() {
+  return (
+    <p className="mb-2 bg-sky-50 p-2 text-sm text-sky-900 ring-1 ring-sky-200">
+      The office says photos aren&apos;t needed for this job. You can still add some.
+    </p>
+  );
+}
+
 function Empty({ text }: { text: string }) {
-  return <p className="bg-white p-4 text-sm text-slate-400 ring-1 ring-slate-200">{text}</p>;
+  return <p className="bg-white p-4 text-sm text-slate-600 ring-1 ring-slate-200">{text}</p>;
 }
 
 function JobCard({
@@ -409,6 +484,7 @@ function JobCard({
   live,
   done,
   photos,
+  thumbs,
 }: {
   j: BookingRow;
   token: string;
@@ -416,7 +492,9 @@ function JobCard({
   /** true = finished; "undoable" = finished minutes ago and still correctable. */
   done?: boolean | "undoable";
   photos?: { before: number; after: number };
+  thumbs?: { before: SavedPhoto[]; after: SavedPhoto[] };
 }) {
+  const required = photosRequired(j);
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     `${j.address_line}, ${j.postcode}`
   )}`;
@@ -553,95 +631,107 @@ function JobCard({
         </form>
       )}
 
+      {/* The job in progress, as four steps in the order they happen. Photo
+          steps are required unless the office switched them off for this job
+          (lib/photoRule); the Finish button won't finish without them. */}
       {running && (
-        <form
-          id={`finish-${j.id}`}
-          action={cleanerFinishJob}
-          className="mt-3 bg-slate-50 p-3 ring-1 ring-slate-200"
-        >
+        <form id={`finish-${j.id}`} action={cleanerFinishJob} className="mt-4 space-y-3">
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="booking_id" value={j.id} />
 
-          {/* Inside the Finish form on purpose: the hidden field it renders
-              posts with the rest, so the ticks need no wiring of their own.
-              Collapsed by default — it is long, and the clock and hours are
-              what the cleaner opens this card for. */}
-          <JobChecklist bookingId={j.id} sections={checklistFor(j)} />
-
-          {/* The live tracker: ticks every second while the job runs. The
-              static line beneath survives without JS. */}
-          <JobClock startedAt={j.started_at as string} />
-          <p className="mb-2 mt-1 text-sm text-slate-600">
-            Started {new Date(j.started_at as string).toLocaleTimeString("en-GB", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-            {soFar > 0 && ` · about ${soFar}h so far`}
-          </p>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Hours worked</span>
-            {/* Live-synced to the clock until the cleaner edits it — the old
-                server-rendered default froze at the booked hours and billed
-                stale time. */}
-            <ActualHoursField startedAt={j.started_at as string} bookedHours={booked} />
-          </label>
-
-          <label className="mt-2 block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">
-              Did it run long? Tell us why
-            </span>
-            <select
-              name="reason_code"
-              defaultValue=""
-              className="w-full border border-slate-300 px-3 py-2 text-base"
-            >
-              <option value="">No — ran to time</option>
-              {REASONS.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="mt-2 block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Anything to add (optional)</span>
-            <input
-              type="text"
-              name="note"
-              placeholder="e.g. two extra bedrooms"
-              className="w-full border border-slate-300 px-3 py-2 text-base"
-            />
-          </label>
-
-          <LocationStamp prefix="finished" />
-          <PendingButton
-            pendingLabel="Finishing…"
-            className="mt-3 w-full rounded-full bg-brand-600 px-4 py-3 text-base font-semibold text-white hover:bg-brand-700"
-          >
-            ✓ Finish job
-          </PendingButton>
-          <p className="mt-2 text-xs text-slate-500">
-            The price only changes if the job itself was bigger than booked, and the office approves it first.
-          </p>
-        </form>
-      )}
-
-      {/* Before/after photos — dispute armour for the cleaner as much as for
-          SAAFI. Optional on every job by deliberate default. */}
-      {running && (
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          {(["before", "after"] as const).map((phase) => (
+          <Step n={1} title="Before photos" done={(photos?.before ?? 0) > 0}>
+            {!required && <NoPhotosNote />}
             <PhotoUpload
-              key={phase}
               token={token}
               bookingId={j.id}
-              phase={phase}
-              saved={photos?.[phase] ?? 0}
+              phase="before"
+              saved={photos?.before ?? 0}
+              thumbs={thumbs?.before}
+              required={required}
             />
-          ))}
-        </div>
+          </Step>
+
+          <Step n={2} title="Work through the checklist">
+            {/* Inside the Finish form on purpose: the hidden field it renders
+                posts with the rest, so the ticks need no wiring of their own. */}
+            <JobChecklist bookingId={j.id} sections={checklistFor(j)} />
+          </Step>
+
+          <Step n={3} title="After photos" done={(photos?.after ?? 0) > 0}>
+            {!required && <NoPhotosNote />}
+            <PhotoUpload
+              token={token}
+              bookingId={j.id}
+              phase="after"
+              saved={photos?.after ?? 0}
+              thumbs={thumbs?.after}
+              required={required}
+            />
+          </Step>
+
+          <Step n={4} title="Finish">
+            {/* The live tracker ticks every second; the line beneath survives without JS. */}
+            <JobClock startedAt={j.started_at as string} />
+            <p className="mb-3 mt-1 text-sm text-slate-600">
+              Started {new Date(j.started_at as string).toLocaleTimeString("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+                timeZone: "Europe/London",
+              })}
+              {soFar > 0 && ` · about ${soFar}h so far`}
+            </p>
+
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-slate-800">Hours worked</span>
+              {/* Live-synced to the clock until the cleaner edits it. */}
+              <ActualHoursField startedAt={j.started_at as string} bookedHours={booked} />
+            </label>
+
+            <label className="mt-3 block">
+              <span className="mb-1 block text-sm font-medium text-slate-800">
+                Did it run long? Tell us why
+              </span>
+              <select
+                name="reason_code"
+                defaultValue=""
+                className="w-full border border-slate-300 bg-white px-3 py-3 text-base"
+              >
+                <option value="">No, it ran to time</option>
+                {REASONS.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="mt-3 block">
+              <span className="mb-1 block text-sm font-medium text-slate-800">Anything to add (optional)</span>
+              <input
+                type="text"
+                name="note"
+                placeholder="e.g. two extra bedrooms"
+                className="w-full border border-slate-300 bg-white px-3 py-3 text-base"
+              />
+            </label>
+
+            <LocationStamp prefix="finished" />
+            <div className="mt-4">
+              <FinishButton
+                formId={`finish-${j.id}`}
+                token={token}
+                bookingId={j.id}
+                afterMissing={required && (photos?.after ?? 0) === 0}
+                className="w-full rounded-full bg-brand-600 px-4 py-3.5 text-base font-bold text-white hover:bg-brand-700"
+              >
+                ✓ Finish job
+              </FinishButton>
+            </div>
+            <p className="mt-2 text-sm text-slate-600">
+              The price only changes if the job was bigger than booked, and the office approves it first.
+            </p>
+          </Step>
+        </form>
       )}
 
       {/* Mid-job problems get a two-tap outlet that doesn't end the job. */}
