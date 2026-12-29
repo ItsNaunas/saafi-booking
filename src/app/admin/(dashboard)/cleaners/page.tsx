@@ -11,7 +11,7 @@ import {
 import { smsConfigured } from "@/lib/sms";
 import PendingButton from "@/components/PendingButton";
 import CopyLink from "./CopyLink";
-import { SmsMasterPanel, SmsSwitch } from "../SmsControls";
+import { OfficeAlertsPanel, SmsMasterPanel, SmsSwitch } from "../SmsControls";
 
 /** 0=Sunday..6=Saturday, matching JS getUTCDay() and the works_days column. */
 const DAYS = [
@@ -29,9 +29,9 @@ export const dynamic = "force-dynamic";
 export default async function CleanersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; smstest?: string }>;
+  searchParams: Promise<{ error?: string; smstest?: string; alerts?: string }>;
 }) {
-  const [cleaners, { error, smstest }, pendingTimeOff] = await Promise.all([
+  const [cleaners, { error, smstest, alerts }, pendingTimeOff] = await Promise.all([
     listCleaners(),
     searchParams,
     // Pre-migration the table doesn't exist — the block simply hides.
@@ -53,6 +53,7 @@ export default async function CleanersPage({
         offered, so keep them right.
       </p>
 
+      <OfficeAlertsPanel result={alerts} />
       <SmsMasterPanel back="/admin/cleaners" testResult={smstest} />
 
       {error && (

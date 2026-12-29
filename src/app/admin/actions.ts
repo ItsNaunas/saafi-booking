@@ -11,6 +11,7 @@ import {
   syncCustomerToBookings,
   setCleanerSmsOk,
   setSmsEnabled,
+  saveOfficeAlerts,
   updateBookingStatus,
   updateBooking,
   insertBooking,
@@ -82,7 +83,9 @@ import { quotePrice, type Frequency } from "@/lib/pricing";
 import { newReference, spawnNextOccurrence, ensureSeriesHorizon } from "@/lib/recurring";
 import { settleBookingWithSavedCard, createCardSetupLink } from "@/lib/cardOnFile";
 import { toMinutes, toHHMM, londonWallClock } from "@/lib/scheduling";
-import { sampleTexts, sendSms, smsCleanerAssigned, smsCleanerJobChanged } from "@/lib/sms";
+import { sampleTexts, sendSms, smsCleanerAssigned, smsCleanerJobChanged, toE164Uk } from "@/lib/sms";
+import { deliverOfficeAlert } from "@/lib/officeAlerts";
+import { officeAlert } from "@/lib/officeAlertRules";
 import { ALLOWED_TRANSITIONS as ALLOWED } from "@/lib/statusFlow";
 
 /** The people on a job: the cleaner, and on a deep clean the second one. */
@@ -429,6 +432,30 @@ export async function sendAllTemplateTexts(formData: FormData) {
     }
   }
   redirect(`${back}?smstest=${failure ? encodeURIComponent(failure) : `samples-${sent}`}`);
+}
+
+/** Cleaners page: job alerts to the office. Turn on / save number, turn off, or send an example. */
+export async function updateOfficeAlerts(formData: FormData) {
+  const intent = String(formData.get("intent") ?? "");
+  const typed = String(formData.get("phone") ?? "").trim();
+  const back = (result: string) => redirect(`/admin/cleaners?alerts=${encodeURIComponent(result)}`);
+  const phone = toE164Uk(typed);
+  if (!phone && intent !== "off") return back("That doesn't look like a UK mobile number.");
+
+  if (intent === "test") {
+    const sample = officeAlert("Example", { postcode: "OX4 1AA", start_time: "10:00" }, { kind: "started" }, new Date());
+    const r = await deliverOfficeAlert(phone!, sample).catch((e) => ({ ok: false, reason: String(e) }));
+    return back(r.ok ? "test-ok" : `The example didn't send: ${r.reason ?? "unknown reason"}`);
+  }
+
+  try {
+    await saveOfficeAlerts(intent === "on", phone ?? typed);
+  } catch (e) {
+    console.error("[admin] office alerts not saved:", e);
+    return back("That didn't save. If it keeps happening, the 2026-12-29 database update hasn't been run yet.");
+  }
+  revalidatePath("/admin/cleaners");
+  back(intent === "on" ? "saved" : "off");
 }
 
 /** The master switch: no text goes to anyone while this is off. */

@@ -93,6 +93,8 @@ export type BookingRow = {
   payment_chased_at?: string | null;
   /** Cleaner tapped "Got it" on the assignment. Null = no proof they know. */
   acknowledged_at?: string | null;
+  /** Slot the "hasn't started" alert went out for. Lands with supabase/2026-12-29-office-alerts.sql. */
+  late_alert_for?: string | null;
   /** Why a visit did not happen. Null on every normal booking. */
   outcome_reason: OutcomeReason | null;
   outcome_note: string | null;
@@ -1467,6 +1469,37 @@ export async function setSmsEnabled(enabled: boolean): Promise<void> {
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ key: "sms_enabled", enabled, updated_at: new Date().toISOString() }),
   });
+}
+
+/** Office job alerts (2026-12-29 migration). Off if the migration hasn't run. */
+export async function getOfficeAlerts(): Promise<{ enabled: boolean; phone: string }> {
+  try {
+    const rows = await rest<{ enabled: boolean; value: string | null }[]>(
+      "app_settings?key=eq.office_alerts&select=enabled,value"
+    );
+    return { enabled: rows[0]?.enabled === true, phone: rows[0]?.value ?? "" };
+  } catch (e) {
+    console.error("[office-alert] settings unreadable, treating as off:", e);
+    return { enabled: false, phone: "" };
+  }
+}
+
+export async function saveOfficeAlerts(enabled: boolean, phone: string): Promise<void> {
+  await rest("app_settings?on_conflict=key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({ key: "office_alerts", enabled, value: phone, updated_at: new Date().toISOString() }),
+  });
+}
+
+/** True for exactly one caller per slot, and never once the job has started. */
+export async function claimLateAlert(id: string, slot: string): Promise<boolean> {
+  const rows = await rest<{ id: string }[]>(
+    `bookings?id=eq.${encodeURIComponent(id)}&status=eq.confirmed&started_at=is.null` +
+      `&or=${encodeURIComponent(`(late_alert_for.is.null,late_alert_for.neq."${slot}")`)}&select=id`,
+    { method: "PATCH", body: JSON.stringify({ late_alert_for: slot }) }
+  );
+  return (rows ?? []).length > 0;
 }
 
 export async function customerSmsOk(email: string): Promise<boolean> {

@@ -14,6 +14,8 @@
 
 
 
+**2026-12-29 - Office job alerts (branch `office-job-alerts`, not deployed).** Dulla asked for a message when a clean starts and finishes. Texts the office on start, finish, can't-do-the-clean, undone finish, and when nobody has tapped Start 15 min after the booked time (Supabase pg_cron every 5 min -> `/api/notify/late-starts`; once per slot, falls back to email if the text fails). Own switch + number on `/admin/cleaners`, separate from customer/cleaner texts, off by default. Switches to WhatsApp when `TWILIO_WHATSAPP_FROM` + `TWILIO_WHATSAPP_ALERT_SID` are set (template wording in `lib/officeAlerts.ts`). Checks: `scripts/office-alerts-check.ts`. **Needs `supabase/2026-12-29-office-alerts.sql` pasted BEFORE deploying.**
+
 **2026-11-12 - Invoiced customers (branch `invoiced-customers`, not deployed).** Customers page has a per-customer "Invoiced" switch (admins only). On = same treatment as Airbnb cleans: no pay link at online booking (receipt says we'll call), no auto link when the clean is done, no day-3 chase, no auto card charge, and the customer's /b page hides its Pay button (Airbnb bookings now hide it too). Read live, so flicking it on stops the chase on bookings already out. Manual admin buttons still work; the admin booking page shows an amber note. One check: `invoicedReason()` in lib/supabaseAdmin. **Needs `supabase/2026-11-12-invoiced-customers.sql` pasted** (before that, the switch shows a save error and nothing else changes).
 
 **State: LIVE at https://saaficleaningservice.com — and indexable as of 2026-10-08.**

@@ -1,6 +1,6 @@
-import { sendAllTemplateTexts, sendTestSms, toggleCleanerSms, toggleCustomerSms, toggleSmsMaster } from "@/app/admin/actions";
-import { smsConfigured } from "@/lib/sms";
-import { getSmsEnabled } from "@/lib/supabaseAdmin";
+import { sendAllTemplateTexts, sendTestSms, toggleCleanerSms, toggleCustomerSms, toggleSmsMaster, updateOfficeAlerts } from "@/app/admin/actions";
+import { smsConfigured, whatsAppConfigured } from "@/lib/sms";
+import { getOfficeAlerts, getSmsEnabled } from "@/lib/supabaseAdmin";
 
 /**
  * Text message controls (2026-11-27). The master switch sits at the top of the
@@ -25,13 +25,13 @@ export async function SmsMasterPanel({
       }`}
     >
       <div className="min-w-0 flex-1 basis-64">
-        <p className="font-semibold text-slate-900">Text messages: {on ? "ON" : "OFF"}</p>
+        <p className="font-semibold text-slate-900">Customer and cleaner texts: {on ? "ON" : "OFF"}</p>
         <p className="mt-0.5 text-slate-600">
           {!configured
             ? "Texting isn't connected yet. Once it is, you can switch it on here."
             : on
               ? "Customers get a reminder the day before, a running-late text and a review ask. Cleaners get new jobs, changes and their day sheet. Turn anyone off below. Each text costs a few pence."
-              : "No texts are being sent to anyone. Switch on to start; you can still turn individual people off below."}
+              : "No texts are being sent to customers or cleaners. Switch on to start; you can still turn individual people off below."}
         </p>
       </div>
       {configured && (
@@ -79,6 +79,66 @@ export async function SmsMasterPanel({
             <span className="font-medium text-rose-700">Didn&apos;t send: {testResult}</span>
           )}
         </form>
+      )}
+    </div>
+  );
+}
+
+/** Job alerts to the office phone (2026-12-29). Own switch, separate from the panel above. */
+export async function OfficeAlertsPanel({ result }: { result?: string }) {
+  const configured = smsConfigured() || whatsAppConfigured();
+  const { enabled, phone } = await getOfficeAlerts();
+  const on = configured && enabled;
+  const good = { saved: "Saved. Alerts are on.", off: "Alerts are off.", "test-ok": "Example sent. It should arrive within a minute." }[
+    result ?? ""
+  ];
+
+  return (
+    <div className={`mb-5 p-4 text-sm ring-1 ${on ? "bg-emerald-50 ring-emerald-200" : "bg-slate-50 ring-slate-200"}`}>
+      <p className="font-semibold text-slate-900">Job alerts to the office: {on ? "ON" : "OFF"}</p>
+      <p className="mt-0.5 text-slate-600">
+        {!configured
+          ? "Texting isn't connected yet. Once it is, you can switch these on here."
+          : `A ${whatsAppConfigured() ? "WhatsApp" : "text"} to you when a cleaner starts, finishes, can't do the clean or undoes a finish, and when nobody has tapped Start 15 minutes after the booked time. Each one costs a few pence.`}
+      </p>
+      {configured && (
+        <form action={updateOfficeAlerts} className="mt-3 flex flex-wrap items-center gap-2">
+          <label htmlFor="office-alert-phone" className="text-slate-600">
+            Send to
+          </label>
+          <input
+            id="office-alert-phone"
+            name="phone"
+            type="tel"
+            defaultValue={phone}
+            placeholder="07…"
+            className="min-h-11 w-44 border border-slate-300 bg-white px-2 py-1.5 text-sm"
+          />
+          <button name="intent" value="on" className="min-h-11 bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700">
+            {on ? "Save number" : "Turn alerts on"}
+          </button>
+          <button
+            name="intent"
+            value="test"
+            className="min-h-11 bg-white px-4 py-2 font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100"
+          >
+            Send an example
+          </button>
+          {on && (
+            <button
+              name="intent"
+              value="off"
+              className="min-h-11 bg-white px-4 py-2 font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100"
+            >
+              Turn off
+            </button>
+          )}
+        </form>
+      )}
+      {result && (
+        <p role="status" className={`mt-2 font-medium ${good ? "text-emerald-700" : "text-rose-700"}`}>
+          {good ?? result}
+        </p>
       )}
     </div>
   );

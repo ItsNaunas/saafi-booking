@@ -37,6 +37,13 @@ export async function verifyFeedToken(token: string | undefined): Promise<boolea
   return diff === 0;
 }
 
+/** Token for the 5-minute "hasn't started" check, derived like the feed token. */
+export async function lateStartsToken(): Promise<string | null> {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) return null;
+  return hmacHex("late-starts-v1", secret);
+}
+
 /** Token for the 15-minute Airbnb sync endpoint, derived like the feed token. */
 export async function airbnbSyncToken(): Promise<string | null> {
   const secret = process.env.SESSION_SECRET;

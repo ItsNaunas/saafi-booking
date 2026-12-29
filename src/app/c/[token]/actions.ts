@@ -4,6 +4,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { missingPhotos } from "@/lib/photoRule";
 import { sendAdjustmentPendingEmail, sendVisitFailedEmail } from "@/lib/email";
 import {
@@ -35,6 +36,7 @@ import {
   type ReasonCode,
 } from "@/lib/adjustments";
 import { isOutcomeReason } from "@/lib/outcomes";
+import { alertOffice } from "@/lib/officeAlerts";
 import { checklistFor, checklistTotal } from "@/lib/checklist";
 import { settleBookingWithSavedCard } from "@/lib/cardOnFile";
 import { smsCustomerRunningLate } from "@/lib/sms";
@@ -64,6 +66,9 @@ export async function cleanerStartJob(formData: FormData) {
     started_at: new Date().toISOString(),
     ...gpsStamp(formData, "started"),
   });
+  // after(): the cleaner's button never waits on Twilio.
+  const startedAt = new Date();
+  after(() => alertOffice(found.cleaner.name, found.booking, { kind: "started" }, startedAt));
   revalidatePath(`/c/${token}`);
 }
 
@@ -153,6 +158,10 @@ export async function cleanerFinishJob(formData: FormData) {
       ? { price_status: "pending" as const }
       : { price_status: "agreed" as const, final_price: outcome.newPrice }),
   });
+
+  after(() =>
+    alertOffice(cleaner.name, booking, { kind: "finished", actualHours, bookedHours: quotedHours }, new Date(finishedAt))
+  );
 
   if (outcome.resolution !== "none" && reason) {
     await insertAdjustment({
@@ -268,6 +277,8 @@ export async function cleanerCannotDoJob(formData: FormData) {
   await sendVisitFailedEmail(booking, raw, note, cleaner.name).catch((e) =>
     console.error("[cleaner] wasted journey alert failed:", e)
   );
+  const reportedAt = new Date();
+  after(() => alertOffice(cleaner.name, booking, { kind: "failed", reason: raw }, reportedAt));
 
   try {
     await updateBooking(bookingId, {
@@ -408,6 +419,8 @@ export async function cleanerUndoFinish(formData: FormData) {
     final_price: null,
     price_status: "quoted",
   });
+  const undoneAt = new Date();
+  after(() => alertOffice(cleaner.name, booking, { kind: "undone" }, undoneAt));
 
   const { sendOpsAlertEmail } = await import("@/lib/email");
   await sendOpsAlertEmail({

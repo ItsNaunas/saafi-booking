@@ -127,9 +127,38 @@ export function sampleTexts(): string[] {
 }
 
 export async function sendSms(to: string, body: string): Promise<{ ok: boolean; reason?: string }> {
+  return postMessage(to, secret("TWILIO_FROM"), (e164) => ({ To: e164, Body: gsmSafe(body) }));
+}
+
+export function whatsAppConfigured(): boolean {
+  return Boolean(
+    secret("TWILIO_ACCOUNT_SID") &&
+      secret("TWILIO_AUTH_TOKEN") &&
+      secret("TWILIO_WHATSAPP_FROM") &&
+      secret("TWILIO_WHATSAPP_ALERT_SID")
+  );
+}
+
+/** Outside a 24-hour chat WhatsApp only accepts an approved template, never free text. */
+export async function sendWhatsAppTemplate(
+  to: string,
+  variables: Record<string, string>
+): Promise<{ ok: boolean; reason?: string }> {
+  const from = secret("TWILIO_WHATSAPP_FROM");
+  return postMessage(to, from && `whatsapp:${from}`, (e164) => ({
+    To: `whatsapp:${e164}`,
+    ContentSid: secret("TWILIO_WHATSAPP_ALERT_SID") ?? "",
+    ContentVariables: JSON.stringify(variables),
+  }));
+}
+
+async function postMessage(
+  to: string,
+  from: string | undefined,
+  fields: (e164: string) => Record<string, string>
+): Promise<{ ok: boolean; reason?: string }> {
   const sid = secret("TWILIO_ACCOUNT_SID");
   const token = secret("TWILIO_AUTH_TOKEN");
-  const from = secret("TWILIO_FROM");
   if (!sid || !token || !from) return { ok: false, reason: "sms isn't configured" };
   const e164 = toE164Uk(to);
   if (!e164) return { ok: false, reason: `not a UK mobile: ${to}` };
@@ -141,7 +170,7 @@ export async function sendSms(to: string, body: string): Promise<{ ok: boolean; 
         Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ To: e164, From: from, Body: gsmSafe(body) }),
+      body: new URLSearchParams({ From: from, ...fields(e164) }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
